@@ -1,5 +1,6 @@
 from app.config import Config
 from app.services.spotify_service import SpotifyService
+from app.services.lyrics_service import LyricsService
 
 
 class Application:
@@ -7,10 +8,11 @@ class Application:
     def __init__(self):
         self.config = Config()
         self.spotify = SpotifyService()
+        self.lyrics = LyricsService()
 
     def run(self):
 
-        self.show_header()
+        self._print_header("Spotify Terminal")
 
         artist = self.select_artist()
 
@@ -27,13 +29,22 @@ class Application:
         if track is None:
             return
 
-        self.show_track_details(track)
+        lyrics = self.lyrics.get_lyrics(
+            artist.name,
+            track.name
+        )
 
-    def show_header(self):
+        self.show_track_details(
+            artist,
+            album,
+            track
+        )
 
-        print("=" * 50)
-        print("Spotify Terminal")
-        print("=" * 50)
+        if lyrics is None:
+            print("\nLetra não encontrada.")
+            return
+
+        self.show_lyrics(lyrics)
 
     def select_artist(self):
 
@@ -45,10 +56,10 @@ class Application:
             print("Nenhum artista encontrado.")
             return None
 
-        print("\nResultados encontrados:\n")
+        self._print_header("RESULTADOS ENCONTRADOS")
 
         for index, artist in enumerate(artists, start=1):
-            print(f"{index} - {artist.name}")
+            print(f"{index}. {artist.name}")
 
         try:
             option = int(input("\nEscolha um artista: "))
@@ -70,15 +81,16 @@ class Application:
             print("Nenhum álbum encontrado.")
             return None
 
-        print("\n" + "=" * 50)
-        print(f"Álbuns de {artist.name}")
-        print("=" * 50)
+        self._print_header(f"ÁLBUNS DE {artist.name.upper()}")
 
         for index, album in enumerate(albums, start=1):
-            print(f"{index} - {album.name}")
-            print(f"   Lançamento: {album.release_date}")
-            print(f"   Faixas: {album.total_tracks}")
-            print("-" * 50)
+
+            print(f"{index}. {album.name}")
+
+            self._print_field("Lançamento", album.release_date)
+            self._print_field("Faixas", album.total_tracks)
+
+            self._print_separator()
 
         try:
             option = int(input("\nEscolha um álbum: "))
@@ -100,12 +112,10 @@ class Application:
             print("Nenhuma música encontrada.")
             return None
 
-        print("\n" + "=" * 50)
-        print(f"Músicas de {album.name}")
-        print("=" * 50)
+        self._print_header(f"MÚSICAS DE {album.name.upper()}")
 
         for track in tracks:
-            print(f"{track.track_number} - {track.name}")
+            print(f"{track.track_number:02d}. {track.name}")
 
         try:
             option = int(input("\nEscolha uma música: "))
@@ -119,15 +129,29 @@ class Application:
 
         return tracks[option - 1]
 
-    def show_track_details(self, track):
+    def show_track_details(
+        self,
+        artist,
+        album,
+        track
+    ):
 
-        print("\n" + "=" * 50)
-        print("MÚSICA SELECIONADA")
-        print("=" * 50)
+        self._print_header("MÚSICA SELECIONADA")
 
-        print(f"Nome: {track.name}")
-        print(f"Duração: {self.format_duration(track.duration_ms)}")
-        print(f"Faixa: {track.track_number}")
+        self._print_field("Nome", track.name)
+        self._print_field("Artista", artist.name)
+        self._print_field("Álbum", album.name)
+        self._print_field("Faixa", track.track_number)
+        self._print_field(
+            "Duração",
+            self.format_duration(track.duration_ms)
+        )
+
+    def show_lyrics(self, lyrics):
+
+        self._print_header("LETRA")
+
+        print(lyrics.plain_lyrics)
 
     def format_duration(self, duration_ms):
 
@@ -138,3 +162,17 @@ class Application:
         seconds = total_seconds % 60
 
         return f"{minutes}:{seconds:02d}"
+
+    def _print_header(self, title):
+
+        print("\n" + "=" * 50)
+        print(title.center(50))
+        print("=" * 50)
+
+    def _print_separator(self):
+
+        print("-" * 50)
+
+    def _print_field(self, label, value):
+
+        print(f"{label:<12}: {value}")

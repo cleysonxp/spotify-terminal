@@ -1,4 +1,5 @@
 from app.core.application import Application
+from pprint import pprint
 
 def main():
     app = Application()
