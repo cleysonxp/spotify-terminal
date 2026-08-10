@@ -114,6 +114,8 @@ class SpotifyAuthService:
         print(f"Tipo         : {token.token_type}")
         print(f"Escopos      : {token.scope}")
 
+        return token
+
     def start_server(self):
         server = HTTPServer(
             ("127.0.0.1", 8888),

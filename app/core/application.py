@@ -1,50 +1,32 @@
+import os
+import time
+
 from app.config import Config
 from app.services.spotify_service import SpotifyService
 from app.services.lyrics_service import LyricsService
-
+from app.services.player_service import PlayerService
+from app.services.lyric_sync_service import LyricSyncService
+from app.services.spotify_auth_service import SpotifyAuthService
 
 class Application:
 
     def __init__(self):
+
         self.config = Config()
+
         self.spotify = SpotifyService()
         self.lyrics = LyricsService()
+        self.player = PlayerService()
+        self.lyric_sync = LyricSyncService()
+        self.auth = SpotifyAuthService()
 
     def run(self):
 
         self._print_header("Spotify Terminal")
 
-        artist = self.select_artist()
+        token = self.auth.authenticate()
 
-        if artist is None:
-            return
-
-        album = self.select_album(artist)
-
-        if album is None:
-            return
-
-        track = self.select_track(album)
-
-        if track is None:
-            return
-
-        lyrics = self.lyrics.get_lyrics(
-            artist.name,
-            track.name
-        )
-
-        self.show_track_details(
-            artist,
-            album,
-            track
-        )
-
-        if lyrics is None:
-            print("\nLetra não encontrada.")
-            return
-
-        self.show_lyrics(lyrics)
+        self.play_current_track(token)
 
     def select_artist(self):
 
@@ -176,3 +158,156 @@ class Application:
     def _print_field(self, label, value):
 
         print(f"{label:<12}: {value}")
+
+    def show_current_track(self, track):
+
+        self._print_header("MÚSICA ATUAL")
+
+        self._print_field("Nome", track.name)
+        self._print_field("Artista", track.artist_name)
+        self._print_field("Álbum", track.album_name)
+        self._print_field(
+            "Duração",
+            self.format_duration(track.duration_ms)
+        )
+        self._print_field(
+            "Posição",
+            self.format_duration(track.progress_ms)
+        )
+        self._print_field(
+            "Tocando",
+            "Sim" if track.is_playing else "Não"
+        )
+
+    def show_current_lyric(self, lyric):
+
+        self._print_header("LETRA ATUAL")
+
+        if lyric is None:
+            print("Nenhuma linha encontrada.")
+            return
+
+        print(lyric.text)
+
+    def play_current_track(self, token):
+
+        # Busca a música que está tocando
+        current_track = self.player.get_currently_playing(
+            token.access_token
+        )
+
+        if current_track is None:
+            print("\nNenhuma música está tocando.")
+            return
+
+        # Busca a letra da música
+        lyrics = self.lyrics.get_lyrics(
+            current_track.artist_name,
+            current_track.name
+        )
+
+        if lyrics is None:
+            print("\nLetra não encontrada.")
+            return
+
+        if not lyrics.synced_lyrics:
+            print("\nLetra sincronizada não encontrada.")
+            return
+
+        # Converte a letra sincronizada para LyricLine
+        lines = self.lyric_sync.parse_synced_lyrics(
+            lyrics.synced_lyrics
+        )
+
+        if not lines:
+            print("\nNão foi possível processar a letra.")
+            return
+
+        # Inicia a sincronização
+        self._sync_lyrics(
+            token.access_token,
+            current_track,
+            lines
+        )
+
+    def _sync_lyrics(
+            self,
+            access_token,
+            current_track,
+            lines
+    ):
+
+        last_line = None
+
+        while True:
+
+            # Busca novamente o estado atual do Spotify
+            updated_track = self.player.get_currently_playing(
+                access_token
+            )
+
+            # Não existe mais reprodução
+            if updated_track is None:
+                print("\nA reprodução foi encerrada.")
+                break
+
+            # ==================================================
+            # Verifica se a música mudou
+            # ==================================================
+
+            if updated_track.id != current_track.id:
+
+                print("\nMúsica alterada. Buscando nova letra...")
+
+                lyrics = self.lyrics.get_lyrics(
+                    updated_track.artist_name,
+                    updated_track.name
+                )
+
+                if lyrics is None:
+                    print("\nLetra não encontrada.")
+                    break
+
+                if not lyrics.synced_lyrics:
+                    print("\nLetra sincronizada não encontrada.")
+                    break
+
+                lines = self.lyric_sync.parse_synced_lyrics(
+                    lyrics.synced_lyrics
+                )
+
+                current_track = updated_track
+
+                last_line = None
+
+            # ==================================================
+            # Encontra a linha atual
+            # ==================================================
+
+            current_line = self.lyric_sync.get_current_line(
+                lines,
+                updated_track.progress_ms
+            )
+
+            # ==================================================
+            # Atualiza o terminal somente quando necessário
+            # ==================================================
+
+            if current_line != last_line:
+                self._clear_screen()
+
+                self.show_current_track(
+                    updated_track
+                )
+
+                self.show_current_lyric(
+                    current_line
+                )
+
+                last_line = current_line
+
+            time.sleep(0.5)
+
+    def _clear_screen(self):
+
+        os.system("cls" if os.name == "nt" else "clear")
