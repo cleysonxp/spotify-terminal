@@ -1,5 +1,6 @@
 import os
 import time
+import threading
 
 from app.config import Config
 from app.services.spotify_service import SpotifyService
@@ -26,11 +27,30 @@ class Application:
 
     def run(self):
 
-        self.ui.show_header("Spotify Terminal")
-
         token = self.auth.authenticate()
 
-        self.play_current_track(token)
+        while True:
+
+            self.ui.show_header("SPOTIFY TERMINAL")
+
+            print("1. Buscar artista")
+            print("2. Música atual")
+            print("3. Sair")
+
+            option = input("\nEscolha uma opção: ")
+
+            if option == "1":
+                self.search_music()
+
+            elif option == "2":
+                self.play_current_track(token)
+
+            elif option == "3":
+                print("\nAté logo!")
+                break
+
+            else:
+                print("\nOpção inválida.")
 
     def select_artist(self):
 
@@ -175,7 +195,17 @@ class Application:
 
         last_index = None
 
-        while True:
+        stop_event = threading.Event()
+
+        input_thread = threading.Thread(
+            target=self._wait_for_quit,
+            args=(stop_event,),
+            daemon=True
+        )
+
+        input_thread.start()
+
+        while not stop_event.is_set():
 
             updated_track = self.player.get_currently_playing(
                 access_token
@@ -184,6 +214,10 @@ class Application:
             if updated_track is None:
                 print("\nA reprodução foi encerrada.")
                 break
+
+            # ==================================================
+            # Verifica se a música mudou
+            # ==================================================
 
             if updated_track.id != current_track.id:
 
@@ -216,10 +250,18 @@ class Application:
 
                 last_index = None
 
+            # ==================================================
+            # Encontra a linha atual
+            # ==================================================
+
             current_index = self.lyric_sync.get_current_line_index(
                 lines,
                 updated_track.progress_ms
             )
+
+            # ==================================================
+            # Atualiza a interface
+            # ==================================================
 
             if current_index != last_index:
                 self._clear_screen()
@@ -233,12 +275,62 @@ class Application:
                     current_index
                 )
 
+                print("\nDigite Q + ENTER para voltar ao menu.")
+
                 last_index = current_index
 
             time.sleep(0.5)
+
+        stop_event.set()
 
     def _clear_screen(self):
 
         os.system(
             "cls" if os.name == "nt" else "clear"
         )
+
+    def search_music(self):
+
+        artist = self.select_artist()
+
+        if artist is None:
+            return
+
+        album = self.select_album(artist)
+
+        if album is None:
+            return
+
+        track = self.select_track(album)
+
+        if track is None:
+            return
+
+        lyrics = self.lyrics.get_lyrics(
+            artist.name,
+            track.name
+        )
+
+        self.ui.show_track_details(
+            artist,
+            album,
+            track
+        )
+
+        if lyrics is None:
+            print("\nLetra não encontrada.")
+            return
+
+        self.ui.show_lyrics(lyrics)
+
+        input("\nPressione ENTER para voltar ao menu...")
+
+    def _wait_for_quit(self, stop_event):
+
+        while not stop_event.is_set():
+
+            command = input().strip().lower()
+
+            if command == "q":
+                stop_event.set()
+                break
