@@ -105,14 +105,14 @@ class SpotifyAuthService:
             authorization_code
         )
 
-        print("\nTOKEN OBTIDO")
-        print("=" * 50)
-
-        print(f"Access Token : {token.access_token}")
-        print(f"Refresh Token: {token.refresh_token}")
-        print(f"Expira em    : {token.expires_in} segundos")
-        print(f"Tipo         : {token.token_type}")
-        print(f"Escopos      : {token.scope}")
+        # print("\nTOKEN OBTIDO")
+        # print("=" * 50)
+        #
+        # print(f"Access Token : {token.access_token}")
+        # print(f"Refresh Token: {token.refresh_token}")
+        # print(f"Expira em    : {token.expires_in} segundos")
+        # print(f"Tipo         : {token.token_type}")
+        # print(f"Escopos      : {token.scope}")
 
         return token
 

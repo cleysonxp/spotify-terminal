@@ -59,3 +59,16 @@ class LyricSyncService:
                 break
 
         return current_line
+
+    def get_current_line_index(self, lines, progress_ms):
+
+        current_index = None
+
+        for index, line in enumerate(lines):
+
+            if line.time_ms <= progress_ms:
+                current_index = index
+            else:
+                break
+
+        return current_index

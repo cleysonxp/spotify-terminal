@@ -7,6 +7,8 @@ from app.services.lyrics_service import LyricsService
 from app.services.player_service import PlayerService
 from app.services.lyric_sync_service import LyricSyncService
 from app.services.spotify_auth_service import SpotifyAuthService
+from app.ui.terminal_ui import TerminalUI
+
 
 class Application:
 
@@ -20,9 +22,11 @@ class Application:
         self.lyric_sync = LyricSyncService()
         self.auth = SpotifyAuthService()
 
+        self.ui = TerminalUI()
+
     def run(self):
 
-        self._print_header("Spotify Terminal")
+        self.ui.show_header("Spotify Terminal")
 
         token = self.auth.authenticate()
 
@@ -38,7 +42,7 @@ class Application:
             print("Nenhum artista encontrado.")
             return None
 
-        self._print_header("RESULTADOS ENCONTRADOS")
+        self.ui.show_header("RESULTADOS ENCONTRADOS")
 
         for index, artist in enumerate(artists, start=1):
             print(f"{index}. {artist.name}")
@@ -63,16 +67,25 @@ class Application:
             print("Nenhum álbum encontrado.")
             return None
 
-        self._print_header(f"ÁLBUNS DE {artist.name.upper()}")
+        self.ui.show_header(
+            f"ÁLBUNS DE {artist.name.upper()}"
+        )
 
         for index, album in enumerate(albums, start=1):
 
             print(f"{index}. {album.name}")
 
-            self._print_field("Lançamento", album.release_date)
-            self._print_field("Faixas", album.total_tracks)
+            self.ui.show_field(
+                "Lançamento",
+                album.release_date
+            )
 
-            self._print_separator()
+            self.ui.show_field(
+                "Faixas",
+                album.total_tracks
+            )
+
+            self.ui.show_separator()
 
         try:
             option = int(input("\nEscolha um álbum: "))
@@ -94,10 +107,15 @@ class Application:
             print("Nenhuma música encontrada.")
             return None
 
-        self._print_header(f"MÚSICAS DE {album.name.upper()}")
+        self.ui.show_header(
+            f"MÚSICAS DE {album.name.upper()}"
+        )
 
         for track in tracks:
-            print(f"{track.track_number:02d}. {track.name}")
+            print(
+                f"{track.track_number:02d}. "
+                f"{track.name}"
+            )
 
         try:
             option = int(input("\nEscolha uma música: "))
@@ -111,87 +129,8 @@ class Application:
 
         return tracks[option - 1]
 
-    def show_track_details(
-        self,
-        artist,
-        album,
-        track
-    ):
-
-        self._print_header("MÚSICA SELECIONADA")
-
-        self._print_field("Nome", track.name)
-        self._print_field("Artista", artist.name)
-        self._print_field("Álbum", album.name)
-        self._print_field("Faixa", track.track_number)
-        self._print_field(
-            "Duração",
-            self.format_duration(track.duration_ms)
-        )
-
-    def show_lyrics(self, lyrics):
-
-        self._print_header("LETRA")
-
-        print(lyrics.plain_lyrics)
-
-    def format_duration(self, duration_ms):
-
-        total_seconds = duration_ms // 1000
-
-        minutes = total_seconds // 60
-
-        seconds = total_seconds % 60
-
-        return f"{minutes}:{seconds:02d}"
-
-    def _print_header(self, title):
-
-        print("\n" + "=" * 50)
-        print(title.center(50))
-        print("=" * 50)
-
-    def _print_separator(self):
-
-        print("-" * 50)
-
-    def _print_field(self, label, value):
-
-        print(f"{label:<12}: {value}")
-
-    def show_current_track(self, track):
-
-        self._print_header("MÚSICA ATUAL")
-
-        self._print_field("Nome", track.name)
-        self._print_field("Artista", track.artist_name)
-        self._print_field("Álbum", track.album_name)
-        self._print_field(
-            "Duração",
-            self.format_duration(track.duration_ms)
-        )
-        self._print_field(
-            "Posição",
-            self.format_duration(track.progress_ms)
-        )
-        self._print_field(
-            "Tocando",
-            "Sim" if track.is_playing else "Não"
-        )
-
-    def show_current_lyric(self, lyric):
-
-        self._print_header("LETRA ATUAL")
-
-        if lyric is None:
-            print("Nenhuma linha encontrada.")
-            return
-
-        print(lyric.text)
-
     def play_current_track(self, token):
 
-        # Busca a música que está tocando
         current_track = self.player.get_currently_playing(
             token.access_token
         )
@@ -200,7 +139,6 @@ class Application:
             print("\nNenhuma música está tocando.")
             return
 
-        # Busca a letra da música
         lyrics = self.lyrics.get_lyrics(
             current_track.artist_name,
             current_track.name
@@ -214,7 +152,6 @@ class Application:
             print("\nLetra sincronizada não encontrada.")
             return
 
-        # Converte a letra sincronizada para LyricLine
         lines = self.lyric_sync.parse_synced_lyrics(
             lyrics.synced_lyrics
         )
@@ -223,7 +160,6 @@ class Application:
             print("\nNão foi possível processar a letra.")
             return
 
-        # Inicia a sincronização
         self._sync_lyrics(
             token.access_token,
             current_track,
@@ -237,27 +173,24 @@ class Application:
             lines
     ):
 
-        last_line = None
+        last_index = None
 
         while True:
 
-            # Busca novamente o estado atual do Spotify
             updated_track = self.player.get_currently_playing(
                 access_token
             )
 
-            # Não existe mais reprodução
             if updated_track is None:
                 print("\nA reprodução foi encerrada.")
                 break
 
-            # ==================================================
-            # Verifica se a música mudou
-            # ==================================================
-
             if updated_track.id != current_track.id:
 
-                print("\nMúsica alterada. Buscando nova letra...")
+                print(
+                    "\nMúsica alterada. "
+                    "Buscando nova letra..."
+                )
 
                 lyrics = self.lyrics.get_lyrics(
                     updated_track.artist_name,
@@ -269,7 +202,10 @@ class Application:
                     break
 
                 if not lyrics.synced_lyrics:
-                    print("\nLetra sincronizada não encontrada.")
+                    print(
+                        "\nLetra sincronizada "
+                        "não encontrada."
+                    )
                     break
 
                 lines = self.lyric_sync.parse_synced_lyrics(
@@ -278,36 +214,31 @@ class Application:
 
                 current_track = updated_track
 
-                last_line = None
+                last_index = None
 
-            # ==================================================
-            # Encontra a linha atual
-            # ==================================================
-
-            current_line = self.lyric_sync.get_current_line(
+            current_index = self.lyric_sync.get_current_line_index(
                 lines,
                 updated_track.progress_ms
             )
 
-            # ==================================================
-            # Atualiza o terminal somente quando necessário
-            # ==================================================
-
-            if current_line != last_line:
+            if current_index != last_index:
                 self._clear_screen()
 
-                self.show_current_track(
+                self.ui.show_current_track(
                     updated_track
                 )
 
-                self.show_current_lyric(
-                    current_line
+                self.ui.show_synced_lyrics(
+                    lines,
+                    current_index
                 )
 
-                last_line = current_line
+                last_index = current_index
 
             time.sleep(0.5)
 
     def _clear_screen(self):
 
-        os.system("cls" if os.name == "nt" else "clear")
+        os.system(
+            "cls" if os.name == "nt" else "clear"
+        )
